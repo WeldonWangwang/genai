@@ -471,9 +471,22 @@ def test_gguf_frontend_continuous_batching_reuses_tokenizer_metadata(tiny_gguf_m
     # A writable reopen of a read-only file fails, so this passes only if the tokenizer reuses frontend metadata.
     tiny_gguf_model.chmod(stat.S_IREAD)
     try:
-        pipeline = ov_genai.ContinuousBatchingPipeline(tiny_gguf_model, scheduler, "CPU", {"GGUF_READER": "FRONTEND"})
+        pipeline = ov_genai.ContinuousBatchingPipeline(
+            tiny_gguf_model, scheduler, "CPU",
+            {"GGUF_READER": "FRONTEND"},
+        )
         assert pipeline.get_tokenizer().encode("ab").input_ids.data.tolist() == [[1, 2]]
         config = ov_genai.GenerationConfig(max_new_tokens=1, apply_chat_template=False)
         assert len(pipeline.generate(["ab"], [config])) == 1
     finally:
         tiny_gguf_model.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_gguf_frontend_native_weights_pipeline(tiny_gguf_model):
+    pipeline = ov_genai.LLMPipeline(
+        tiny_gguf_model, "CPU", GGUF_READER="FRONTEND",
+    )
+    results = pipeline.generate(
+        ov.Tensor(np.array([[1, 2]], dtype=np.int64)), max_new_tokens=2, ignore_eos=True,
+    )
+    assert len(results.tokens[0]) == 2
